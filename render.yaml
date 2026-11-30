@@ -5,14 +5,19 @@ services:
   - type: web
     name: canela-en-rama-api
     runtime: docker
-    plan: starter # el plan free se duerme: webhooks lentos y el vencimiento de pedidos no corre
+    # Plan free: se duerme tras ~15 min sin tráfico. Para evitarlo hay que
+    # golpear /api/health cada ~10 min desde afuera (cron-job.org, UptimeRobot
+    # o un cron de GitHub Actions). Los trabajos en proceso (vencimiento de
+    # pedidos MP, sync de envíos, limpieza de carritos) solo corren despierto.
+    plan: free
     region: virginia # junto a Supabase (us-east-1)
     branch: main
     autoDeploy: true
     dockerfilePath: ./Dockerfile
+    # El plan free no tiene preDeployCommand: las migraciones corren al arrancar
+    # el contenedor (usan DIRECT_URL), igual que el servicio de dev.
+    dockerCommand: sh -c "npx prisma migrate deploy --schema=src/config/prisma/schema.prisma && node dist/server.js"
     healthCheckPath: /api/health
-    # Aplica migraciones antes de poner la versión nueva en línea (usa DIRECT_URL)
-    preDeployCommand: npx prisma migrate deploy --schema=src/config/prisma/schema.prisma
     # UNA sola instancia: el proceso corre el vencimiento de pedidos de Mercado Pago
     numInstances: 1
     envVars:
@@ -71,7 +76,9 @@ services:
         sync: false
       - key: SMTP_FROM_NAME
         value: Canela en Rama
-      # Opcional: si está, los mails salen por la API de Brevo en vez de SMTP
+      # Obligatorio en el plan free: bloquea los puertos SMTP, así que los mails
+      # salen por la API HTTPS de Brevo. El remitente (SMTP_FROM_EMAIL) tiene que
+      # estar verificado en Brevo → Senders, y BREVO_API_KEY en Brevo → SMTP & API.
       - key: BREVO_API_KEY
         sync: false
       - key: DASHBOARD_URL

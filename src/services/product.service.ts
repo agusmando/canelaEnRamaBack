@@ -1,5 +1,5 @@
 import { catalogSearch } from "./catalog-search.service.js";
-import { CreateProductDto } from "./../dto/products/create-product.dto.js";
+import { CreateProductDto } from "../dto/products/create-product.dto.js";
 import { ProductDto } from "../dto/products/product.dto.js";
 import { UpdateProductDto } from "../dto/products/update-product.dto.js";
 import { UpdateProductTagDto } from "../dto/products/update-product-tag.dto.js";

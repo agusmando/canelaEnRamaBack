@@ -2,7 +2,7 @@ import { GenericRepositoryImpl } from "./generic.repository.js";
 import { CreateProductDto } from "../dto/products/create-product.dto.js";
 import { ProductDto } from "../dto/products/product.dto.js";
 import { UpdateProductDto } from "../dto/products/update-product.dto.js";
-import { ProductVariantRepository } from "../repository/product-variant.repository.js";
+import { ProductVariantRepository } from "./product-variant.repository.js";
 import { UpdateProductTagDto } from "../dto/products/update-product-tag.dto.js";
 import { translatePrismaError } from "../errors/infra/translatePrismaError.js";
 import { productPostProcessingMapping } from "../mappings/products/product-post-procesing.mapping.js";

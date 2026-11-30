@@ -68,6 +68,49 @@ export class OrderRepository extends GenericRepositoryImpl<
     return { entityList, totalElements, currentPage: page, amountPerPage: perPage };
   }
 
+  /** Total de órdenes creadas desde una fecha (incluye canceladas). */
+  async countCreatedSince(since: Date) {
+    return this.prisma.order.count({ where: { createdAt: { gte: since } } });
+  }
+
+  /**
+   * Órdenes desde una fecha con lo mínimo para los agregados de estadísticas:
+   * sin usuario, imágenes ni eventos de envío (el detalle completo pesa mucho
+   * más y el dashboard ya no necesita las órdenes enteras).
+   */
+  async listForStats(since: Date, take = 10000) {
+    return this.prisma.order.findMany({
+      where: { createdAt: { gte: since } },
+      orderBy: { id: "asc" },
+      take,
+      select: {
+        status: true,
+        totalPrice: true,
+        paymentType: true,
+        channel: true,
+        shippingMethod: true,
+        shippingCost: true,
+        shippingProvider: true,
+        shippingZone: true,
+        createdAt: true,
+        shipment: { select: { method: true, zone: true } },
+        orderItems: {
+          select: {
+            status: true,
+            discountAppliedSnapshot: true,
+            productNameSnapshot: true,
+            variantNameSnapshot: true,
+            productVariantId: true,
+            quantity: true,
+            selectedBulkOption: true,
+            unitPriceSnapshot: true,
+            productVariant: { select: { contentMeasure: true } },
+          },
+        },
+      },
+    });
+  }
+
   async createOrder(
     data: Omit<CreateOrderDto, "orderItems"> & { orderItems: any[] },
     tx?: any,

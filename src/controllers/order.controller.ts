@@ -70,6 +70,16 @@ export class OrderController extends GenericControllerImpl<
     }
   }
 
+  /** GET /order/stats?since=YYYY-MM-DD — agregados de ventas para Inicio/Estadísticas del panel. */
+  async stats(req: any, res: any, next: any) {
+    try {
+      const response = await this.orderService.orderStats(String(req.query.since ?? ""));
+      res.status(200).json(new BaseResponse(200, "Order stats", response));
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async findOne(req: any, res: any, next: any) {
     try {
       const response = await this.orderService.getOrder(parseId(req.params.id), getActor(req));

@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { orderMails, type OrderMailKind } from "./order-mail.service.js";
 import { orderChargeTotal } from "../utils/pricing.js";
 import { newTrackingCode } from "../utils/trackingCode.js";
+import { computeOrderStats } from "./order-stats.js";
 import { getLogger } from "../config/logger.js";
 import { prisma as sharedPrisma } from "../config/prisma/client.js";
 
@@ -508,6 +509,28 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
 
   async listMyOrders(userId: string, page = 1, perPage = 10) {
     return this.orderRepository.listByUser(userId, page, Math.min(50, perPage));
+  }
+
+  /**
+   * GET /order/stats?since=YYYY-MM-DD — agregados para Inicio/Estadísticas del
+   * dashboard. Antes el panel bajaba hasta 300 órdenes completas para calcular
+   * esto en el cliente; ahora se calcula acá y viaja solo el resumen.
+   */
+  async orderStats(sinceDay: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sinceDay)) {
+      throw new ValidationError("since debe tener formato YYYY-MM-DD");
+    }
+    // Medianoche en Argentina (UTC-3 fijo, sin DST): el día del comercio, no el del server.
+    const since = new Date(`${sinceDay}T00:00:00-03:00`);
+    const [totalAmount, rows] = await Promise.all([
+      this.orderRepository.countCreatedSince(since),
+      this.orderRepository.listForStats(since),
+    ]);
+    return {
+      ...computeOrderStats(rows, sinceDay),
+      totalAmount,
+      truncated: rows.length < totalAmount,
+    };
   }
 
   /**

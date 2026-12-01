@@ -1,5 +1,5 @@
 export class ForbidenError extends Error {
-  constructor(message = "Forbidden") {
+  constructor(message = "No tenés permisos para realizar esta acción") {
     super(message);
     this.name = "ForbidenError";
   }

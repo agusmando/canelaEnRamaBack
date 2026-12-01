@@ -30,7 +30,7 @@ export class BrandService extends GenericServiceImpl<
       throw new NotFoundError();
     }
     if (!productData.productsId || productData.productsId.length == 0) {
-      throw new ValidationError("Product ids are required for adding products to brand");
+      throw new ValidationError("Indicá al menos un producto para la marca");
     }
     // Todo producto tiene una marca: no se lo puede dejar "sin marca". Para
     // sacarlo de esta se lo asocia a otra (PUT /brand/:otra/products lo mueve).

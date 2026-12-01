@@ -14,11 +14,15 @@ export function translatePrismaError(error: unknown, spName?: string): Error {
     switch (error.code) {
       case "P2025":
         return new NotFoundError();
-      case "P2002":
-        return new ConflictError(
-          "Ya existe un registro con ese valor único: " +
-            JSON.stringify(error.meta?.target ?? ""),
-        );
+      case "P2002": {
+        // No exponemos los nombres de columnas internos: mensaje genérico y claro.
+        const target = error.meta?.target;
+        const fields = (Array.isArray(target) ? target : target ? [target] : []).map(String);
+        if (fields.some((f) => /email/i.test(f))) {
+          return new ConflictError("Ya existe una cuenta con ese email");
+        }
+        return new ConflictError("Ya existe un registro con ese valor");
+      }
       case "P2003":
         return new BadRequestError("Referencia inválida: " + String(error.meta?.field_name ?? ""));
     }

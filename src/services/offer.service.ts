@@ -109,7 +109,7 @@ export class OfferService extends GenericServiceImpl<OfferDto, CreateOfferDto, U
       case "BUY_MORE_GET_FIXED_DISCOUNT":
         return this.buyXGetDiscount(currentPrice, offer, quantity, "FIXED");
       default:
-        throw new ValidationError(`Unsupported discount type: ${offer.discountType}`);
+        throw new ValidationError(`Tipo de descuento no soportado: ${offer.discountType}`);
     }
   }
 
@@ -117,7 +117,7 @@ export class OfferService extends GenericServiceImpl<OfferDto, CreateOfferDto, U
   percentageDiscount(currentPrice: number, offer: OfferDto): OfferResult {
     const pct = Number(offer.discountValue ?? 0);
     if (pct < 0 || pct > 100) {
-      throw new ValidationError("Discount percentage must be between 0 and 100");
+      throw new ValidationError("El descuento porcentual debe estar entre 0 y 100");
     }
     return { unitAfter: currentPrice * (1 - pct / 100), offerType: pct + "%" };
   }

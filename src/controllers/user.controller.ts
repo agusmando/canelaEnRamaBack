@@ -12,7 +12,7 @@ export class UserController {
     try {
       const actor = getActor(req);
       const user = await this.userService.findOneBySupertokensId(actor.userId!);
-      if (!user) throw new NotFoundError("User not found");
+      if (!user) throw new NotFoundError("Usuario no encontrado");
       res.status(200).json(
         new BaseResponse(200, "User found", {
           ...user,
@@ -53,10 +53,10 @@ export class UserController {
       const actor = getActor(req);
       const supertokensId = req.params.supertokensId;
       if (!actor.permissions.includes("users.manage") && actor.userId !== supertokensId) {
-        throw new NotFoundError("User not found");
+        throw new NotFoundError("Usuario no encontrado");
       }
       const user = await this.userService.findOneBySupertokensId(supertokensId);
-      if (!user) throw new NotFoundError("User not found");
+      if (!user) throw new NotFoundError("Usuario no encontrado");
       res.status(200).json(new BaseResponse(200, "User found", user));
     } catch (error) {
       next(error);

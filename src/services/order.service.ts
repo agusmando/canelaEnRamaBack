@@ -115,10 +115,10 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
     data: CreateOrderDto & { fromCart?: boolean },
     userId: string,
   ): Promise<any> {
-    if (!userId) throw new ValidationError("Session id is required");
+    if (!userId) throw new ValidationError("No se pudo identificar la sesión");
     if (data?.fromCart) return this.createOrderFromCart(data, userId);
     if (!Array.isArray(data?.orderItems) || data.orderItems.length === 0) {
-      throw new ValidationError("Order must have at least one item");
+      throw new ValidationError("La orden debe tener al menos un ítem");
     }
     for (const item of data.orderItems) {
       if (!Number.isInteger(Number(item.productVariantId)) || !Number.isInteger(Number(item.quantity)) || !(Number(item.quantity) > 0)) {
@@ -278,7 +278,7 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
    * ni mails. Si falta stock de alguna línea no se registra nada.
    */
   async createCounterSale(data: CreateOrderDto, userId: string): Promise<any> {
-    if (!userId) throw new ValidationError("Session id is required");
+    if (!userId) throw new ValidationError("No se pudo identificar la sesión");
     if (!Array.isArray(data?.orderItems) || data.orderItems.length === 0) {
       throw new ValidationError("Agregá al menos un producto");
     }
@@ -553,7 +553,7 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
       const order = await this.getOrder(id, actor, tx);
 
       if (order.status === "CANCELLED") {
-        throw new ConflictError("Order is already cancelled");
+        throw new ConflictError("La orden ya está cancelada");
       }
       if (!actor.permissions.includes("orders.manage")) {
         const onlyCancel =

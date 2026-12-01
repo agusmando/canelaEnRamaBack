@@ -1,5 +1,5 @@
 export class NotFoundError extends Error {
-  constructor(message = "Resource not found") {
+  constructor(message = "No encontrado") {
     super(message);
     this.name = "NotFoundError";
   }

@@ -175,7 +175,7 @@ export class ProductService extends GenericServiceImpl<
   ): Promise<ProductDto> {
     if (!productId) throw new NotFoundError();
     if (!tagData?.tagsId?.length) {
-      throw new ValidationError("Tag ids are required for adding tags to product");
+      throw new ValidationError("Indicá al menos una etiqueta para el producto");
     }
     return this.productRepository.addRemoveTags(Number(productId), tagData, addingTag);
   }

@@ -46,7 +46,7 @@ export class CartController extends GenericControllerImpl<CartDto, CreateCartDto
     try {
       const actor = getActor(req);
       const token = actor.userId ?? readCookie(req, GUEST_COOKIE);
-      if (!token) throw new NotFoundError("Cart not found");
+      if (!token) throw new NotFoundError("Carrito no encontrado");
       const response = await this.cartService.getCart(token, actor);
       res.status(200).json(new BaseResponse(200, "Cart found", response));
     } catch (error) {

@@ -1,6 +1,6 @@
 export class UnAuthorizedError extends Error {
   constructor() {
-    super("Unauthorized access");
+    super("Tu sesión expiró. Volvé a ingresar.");
     this.name = "UnAuthorizedError";
   }
 }

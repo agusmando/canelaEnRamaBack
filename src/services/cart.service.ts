@@ -107,7 +107,7 @@ export class CartService extends GenericServiceImpl<CartDto, CreateCartDto, Upda
    *   removeItem [{productVariantId, selectedBulkOption?}] sin presentación quita todas
    */
   async updateCart(token: string, data: CartUpdateInput, actor: Actor) {
-    if (!token) throw new ValidationError("Cart token is required");
+    if (!token) throw new ValidationError("No se encontró el carrito");
     validateItems(data?.addItem);
     validateItems(data?.editItem, true);
 
@@ -215,13 +215,13 @@ export class CartService extends GenericServiceImpl<CartDto, CreateCartDto, Upda
    * se accede con su token (uuid no adivinable).
    */
   private assertAccess(cart: any, actor: Actor) {
-    if (!cart) throw new NotFoundError("Cart not found");
+    if (!cart) throw new NotFoundError("Carrito no encontrado");
     if (
       cart.userSuperTokensId &&
       !actor.permissions.includes("orders.manage") &&
       cart.userSuperTokensId !== actor.userId
     ) {
-      throw new NotFoundError("Cart not found");
+      throw new NotFoundError("Carrito no encontrado");
     }
   }
 

@@ -1,6 +1,6 @@
 export class InvalidCredentialsError extends Error {
   constructor() {
-    super("Invalid credentials");
+    super("Email o contraseña incorrectos");
     this.name = "InvalidCredentialsError";
   }
 }

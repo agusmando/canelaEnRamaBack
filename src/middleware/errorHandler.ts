@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { BaseResponse } from "../utils/responseFormat.js";
 import {
   BadRequestError,
@@ -70,17 +71,22 @@ export const errorHandler = (rawErr: any, req: any, res: any, next: any) => {
 
   // El log de la request (pino-http) sale con este error: 5xx con stack completo,
   // 4xx solo con el mensaje (en el campo errorMessage).
-  if (status >= 500) {
+  const isServerError = status >= 500;
+  // ID corto para correlacionar el error que ve el usuario con el log del server.
+  const errorId = isServerError ? randomUUID().slice(0, 8) : undefined;
+  if (isServerError) {
+    (rawErr as any).errorId = errorId;
     res.err = rawErr;
   } else {
     res.locals.errorMessage = err.message;
   }
 
-  // No exponemos detalles internos de errores 500 en producción
+  // No exponemos detalles internos de errores 500 en producción; el errorId
+  // permite encontrar el stack en los logs si el usuario lo reporta.
   const message =
-    status >= 500 && status !== 502 && process.env.NODE_ENV === "production"
-      ? "Internal server error"
+    isServerError && status !== 502 && process.env.NODE_ENV === "production"
+      ? `Error interno del servidor (ref: ${errorId})`
       : err.message;
 
-  res.status(status).json(new BaseResponse(status, message, {}));
+  res.status(status).json(new BaseResponse(status, message, errorId ? { errorId } : {}));
 };

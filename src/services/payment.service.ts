@@ -267,7 +267,7 @@ export class PaymentService {
         where: { id: orderId },
         include: { user: true },
       });
-      if (!current) throw new NotFoundError("Order not found");
+      if (!current) throw new NotFoundError("Orden no encontrada");
       if (current.paymentType !== "MERCADOPAGO" || !current.paymentId || !current.user?.email) {
         throw new ConflictError("La orden no tiene un pago y un email de cliente válidos para reintegrar");
       }

@@ -94,6 +94,7 @@ Los roles que protege el middleware son de SuperTokens UserRoles. No asumir que 
 - Cada orden puede tener un único `Shipment`; método `DELIVERY` o `PICKUP`, tracking interno `CER-...`, datos de destinatario, costo, ETA y eventos históricos.
 - La dirección es obligatoria para `DELIVERY`; retiros y entregas tienen transiciones propias. Los estados finales no continúan a otro estado.
 - Se actualiza el estado creando eventos (`POST /shipment/:id/events`), no mediante cambio arbitrario desde `PUT /shipment/:id`. Eventos como preparado/listo para retiro, despachado o entregado pueden sincronizar el estado operativo de la orden.
+- En retiros (`PICKUP`) el envío acompaña el ciclo de la orden para el seguimiento público: `PROCESSING`→`PREPARING`, `SHIPPED`→`READY_FOR_PICKUP`, `DELIVERED`→`DELIVERED` (completando pasos intermedios si la orden salta estados). En sentido inverso, `PREPARING` marca la orden `PROCESSING` y `READY_FOR_PICKUP`/`DELIVERED` marcan `SHIPPED`/`DELIVERED` cuando la transición es alcanzable.
 - No hay integración automática con transportistas: el staff carga manualmente proveedor externo, código y URL.
 - Tracking público por código expone progreso/eventos sin información personal; consulta de envío asociado a orden exige autenticación y propiedad o rol staff.
 

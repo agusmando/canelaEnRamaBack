@@ -75,6 +75,40 @@ const PICKUP_SHIPMENT_TRANSITIONS: Record<string, string[]> = {
   READY_FOR_PICKUP: ["DELIVERED", "CANCELLED"],
 };
 
+/** Orden → estado del envío de retiro: el tracking público acompaña el estado operativo. */
+const PICKUP_ORDER_TO_SHIPMENT: Record<string, string> = {
+  PENDING: "PENDING",
+  PROCESSING: "PREPARING",
+  SHIPPED: "READY_FOR_PICKUP",
+  DELIVERED: "DELIVERED",
+};
+
+/** Descripciones de los eventos que genera la sincronización orden → envío. */
+const PICKUP_SYNC_EVENT_TEXT: Record<string, string> = {
+  PENDING: "Recibimos tu pedido",
+  PREPARING: "Estamos preparando tu pedido",
+  READY_FOR_PICKUP: "Tu pedido está listo para retirar",
+  DELIVERED: "Pedido retirado",
+};
+
+/** Camino más corto entre estados de un envío PICKUP (el grafo no tiene ciclos). */
+function pickupShipmentPath(from: string, to: string): string[] {
+  if (from === to) return [];
+  const seen = new Set([from]);
+  const queue: Array<[string, string[]]> = [[from, []]];
+  while (queue.length) {
+    const [current, path] = queue.shift()!;
+    for (const next of PICKUP_SHIPMENT_TRANSITIONS[current] ?? []) {
+      if (next === to) return [...path, next];
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push([next, [...path, next]]);
+      }
+    }
+  }
+  return [];
+}
+
 /** El cliente solo puede cancelar mientras nadie empezó a preparar la orden. */
 const CUSTOMER_CANCELLABLE = ["PENDING"];
 const CLOSED_ITEM_STATUSES = ["CANCELLED", "RETURNED", "OUT_OF_STOCK"];
@@ -644,29 +678,16 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
         );
       }
 
-      // Retiro en el local: "despachar" la orden = listo para retirar; "entregada" = retirado.
-      // El envío acompaña (así el seguimiento coincide) y el cliente recibe el aviso de retiro.
+      // Retiro en el local: el envío acompaña a la orden en todo el ciclo
+      // (preparando, listo para retirar, retirado) para que el seguimiento
+      // público coincida. La cancelación ya se resolvió más arriba.
       if (
         shipment?.method === "PICKUP" &&
         fields.status &&
         fields.status !== order.status &&
-        (fields.status === "SHIPPED" || fields.status === "DELIVERED")
+        fields.status !== "CANCELLED"
       ) {
-        const target = fields.status === "SHIPPED" ? "READY_FOR_PICKUP" : "DELIVERED";
-        const allowed = PICKUP_SHIPMENT_TRANSITIONS[shipment.status] ?? [];
-        if (shipment.status !== target && allowed.includes(target)) {
-          const now = new Date();
-          await this.shipmentRepository.updateShipment(
-            shipment.id,
-            {
-              status: target,
-              ...(target === "READY_FOR_PICKUP" && !shipment.shippedAt ? { shippedAt: now } : {}),
-              ...(target === "DELIVERED" ? { deliveredAt: now } : {}),
-            },
-            { status: target, description: target === "READY_FOR_PICKUP" ? "Tu pedido está listo para retirar" : "Pedido retirado" },
-            tx,
-          );
-        }
+        await this.syncPickupShipment(order, shipment, fields.status, tx);
       }
       cancelled = fields.status === "CANCELLED";
       mail = this.mailFor(order, fields.status, data.editItem ?? [], actor);
@@ -692,6 +713,42 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
     const pendingMail = mail as OrderMailKind | null;
     if (pendingMail) orderMails.notify(pendingMail, id, { itemIds: editedItemIds });
     return updated;
+  }
+
+  /**
+   * Sincroniza el envío de retiro con el nuevo estado de la orden. Si la orden
+   * salta pasos (p. ej. PROCESSING → DELIVERED) el envío avanza por las
+   * transiciones válidas dejando el evento intermedio en el historial.
+   */
+  private async syncPickupShipment(order: any, shipment: any, orderStatus: string, tx: any) {
+    const target = PICKUP_ORDER_TO_SHIPMENT[orderStatus];
+    if (!target) return;
+    // Misma fila que bloquea ShipmentService.addEvent: serializa los dos caminos.
+    await this.shipmentRepository.lockOrder(order.id, tx);
+    const fresh: any = await this.shipmentRepository.getById(shipment.id, tx);
+    if (!fresh || fresh.method !== "PICKUP" || fresh.status === target) return;
+    const path = pickupShipmentPath(fresh.status, target);
+    if (!path.length) return;
+    const now = new Date();
+    let shippedAt = fresh.shippedAt;
+    let deliveredAt = fresh.deliveredAt;
+    for (const status of path) {
+      const fields: Record<string, any> = { status };
+      if (status === "READY_FOR_PICKUP" && !shippedAt) {
+        fields.shippedAt = now;
+        shippedAt = now;
+      }
+      if (status === "DELIVERED" && !deliveredAt) {
+        fields.deliveredAt = now;
+        deliveredAt = now;
+      }
+      await this.shipmentRepository.updateShipment(
+        shipment.id,
+        fields,
+        { status, description: PICKUP_SYNC_EVENT_TEXT[status] },
+        tx,
+      );
+    }
   }
 
   /**

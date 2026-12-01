@@ -195,11 +195,13 @@ export class ShipmentService extends GenericServiceImpl<
           ? "DELIVERED"
           : status === "SHIPPED" || status === "READY_FOR_PICKUP"
             ? "SHIPPED"
-            : null;
+            : shipment.method === "PICKUP" && status === "PREPARING"
+              ? "PROCESSING"
+              : null;
       if (
         targetOrderStatus &&
         orderStatus !== targetOrderStatus &&
-        (ORDER_TRANSITIONS[orderStatus] ?? []).includes(targetOrderStatus)
+        this.orderStatusReachable(orderStatus, targetOrderStatus)
       ) {
         await this.orderRepository.updateOrderFields(shipment.orderId, { status: targetOrderStatus }, tx);
       }
@@ -250,6 +252,27 @@ export class ShipmentService extends GenericServiceImpl<
       createdAt: s.createdAt,
       events: s.events,
     };
+  }
+
+  /**
+   * La orden no tiene historial propio: si el envío llegó más lejos que el
+   * estado actual de la orden (p. ej. PENDING → READY_FOR_PICKUP), alcanza con
+   * que el destino sea alcanzable por transiciones válidas.
+   */
+  private orderStatusReachable(from: string, to: string): boolean {
+    const seen = new Set([from]);
+    const queue = [from];
+    while (queue.length) {
+      const current = queue.shift()!;
+      for (const next of ORDER_TRANSITIONS[current] ?? []) {
+        if (next === to) return true;
+        if (!seen.has(next)) {
+          seen.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    return false;
   }
 
   private cleanText(value: unknown): string | null {

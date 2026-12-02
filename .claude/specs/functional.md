@@ -217,7 +217,7 @@ SuperTokens publica su propio flujo de autenticación bajo `/api/auth`; no se en
 - `GET /api/health` es health check para despliegue.
 - Servidor intenta expirar pedidos impagos al iniciar y luego cada 30 minutos.
 - `npm run seed:images` sirve como utilidad separada para buscar/subir imágenes de productos y banners; incluye dry-run, límites, selección por IDs/tipos y undo basado en JSONL.
-- Docker/Render compilan TypeScript, generan Prisma y aplican migraciones en predeploy. Las pruebas backend corren con `npm test` usando el test runner nativo de Node.
+- Docker/Render compilan TypeScript, generan Prisma y aplican migraciones en predeploy. Las pruebas backend corren con `npm test` (Vitest, `tests/`).
 
 ## 14. Límites y asuntos a confirmar
 

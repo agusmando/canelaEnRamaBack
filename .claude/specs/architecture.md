@@ -83,5 +83,5 @@ El archivo `.env.example` describe configuración de desarrollo. Nunca copiar va
 - `npm run build`: Prisma generate y `tsc`.
 - `npm start`: inicia `dist/server.js`.
 - `npm run seed:images`: tarea auxiliar.
-- `npm test`: todavía no implementado; termina con error. No presentar cambios como probados por suite automatizada.
+- `npm test`: Vitest sobre `tests/`; cubre tests unitarios sin DB/SuperTokens. No equivale a pruebas de integración.
 - Despliegue Docker usa Node 22; Render aplica migraciones en predeploy y health check en `/api/health`.

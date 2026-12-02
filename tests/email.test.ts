@@ -1,5 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { expect, test } from "vitest";
 import { renderBrandedEmail } from "../src/services/email.service.js";
 
 test("emails de marca incluyen logo, acción y versión de texto", () => {
@@ -15,11 +14,11 @@ test("emails de marca incluyen logo, acción y versión de texto", () => {
     "https://canelaenrama.com.ar/favicon.png",
   );
 
-  assert.match(html, /alt="Canela en Rama"/);
-  assert.match(html, /https:\/\/canelaenrama\.com\.ar\/favicon\.png/);
-  assert.match(html, /Confirmar mi correo/);
-  assert.match(text, /Confirmar mi correo: https:\/\/example\.com\/verify/);
-  assert.match(text, /Con cariño/);
+  expect(html).toMatch(/alt="Canela en Rama"/);
+  expect(html).toMatch(/https:\/\/canelaenrama\.com\.ar\/favicon\.png/);
+  expect(html).toMatch(/Confirmar mi correo/);
+  expect(text).toMatch(/Confirmar mi correo: https:\/\/example\.com\/verify/);
+  expect(text).toMatch(/Con cariño/);
 });
 
 test("el contenido dinámico se escapa en el HTML", () => {
@@ -35,8 +34,8 @@ test("el contenido dinámico se escapa en el HTML", () => {
     "https://canelaenrama.com.ar/favicon.png",
   );
 
-  assert.doesNotMatch(html, /<script>/);
-  assert.match(html, /&lt;script&gt;/);
-  assert.match(html, /&lt;almendra&gt; &amp; más\./);
-  assert.match(html, /a=1&amp;b=2/);
+  expect(html).not.toMatch(/<script>/);
+  expect(html).toMatch(/&lt;script&gt;/);
+  expect(html).toMatch(/&lt;almendra&gt; &amp; más\./);
+  expect(html).toMatch(/a=1&amp;b=2/);
 });

@@ -8,7 +8,7 @@
 - `npm run build`: genera Prisma Client con el schema de `src/config/prisma/schema.prisma` y compila con TypeScript.
 - `npm start`: inicia `dist/server.js`.
 - `npm run seed:images`: ejecuta `scripts/seed-images.ts`; revisar primero opciones y hacer `dry-run` cuando corresponda.
-- `npm test`: no existe suite configurada; comando devuelve “no test specified” y código de error.
+- `npm test`: ejecuta Vitest sobre `tests/**/*.test.ts`; los tests son unitarios y no tocan la base ni SuperTokens.
 
 ## Procesos runtime
 
@@ -43,7 +43,7 @@ No se incluyen valores de secretos. Ver [arquitectura](architecture.md#variables
 
 ## Brechas / dudas que requieren confirmación
 
-1. **Pruebas:** `npm test` no ejecuta tests. Añadir suite y cobertura es una mejora recomendada, especialmente para stock, checkout, descuentos, permisos y webhook.
+1. **Pruebas:** existe suite Vitest unitaria; falta cobertura de integración/DB para concurrencia de stock, checkout, webhooks y permisos.
 2. **Asignación de staff:** el middleware usa roles de SuperTokens; no se encontró flujo API backend para asignarlos. Confirmar proceso externo y no abrir endpoints suponiendo que `User.role` es suficiente.
 3. **Reembolsos:** el dashboard permite cancelar órdenes pagadas por Mercado Pago con reintegro total y aviso por Resend. Configurar y verificar el remitente en Resend; los reembolsos pendientes/rechazados pueden requerir seguimiento manual en Mercado Pago.
 4. **Transportistas:** tracking externo es manual; no afirmar actualización automática por carrier.
@@ -56,7 +56,7 @@ No se incluyen valores de secretos. Ver [arquitectura](architecture.md#variables
 
 ## Mejoras de contexto/prácticas sugeridas (no son funcionalidades existentes)
 
-- Incorporar tests unitarios/integración y entorno aislado para PostgreSQL; cubrir concurrencia/atomicidad de stock y checkout.
+- Ampliar la suite Vitest hacia integración con PostgreSQL aislado; cubrir concurrencia/atomicidad de stock y checkout.
 - Generar OpenAPI desde DTO/rutas o mantener una especificación de API versionada que pueda contrastarse automáticamente.
 - Añadir verificación en CI para compilar, validar migraciones, formato y cambios en contratos.
 - Documentar/provisionar el ciclo seguro de asignación de roles SuperTokens y rotación de credenciales.

@@ -5,8 +5,7 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "test": "npm run test:legacy && vitest run",
-    "test:legacy": "node --import tsx --test test/*.test.ts",
+    "test": "vitest run",
     "test:watch": "vitest",
     "dev": "tsx watch src/server.ts",
     "build": "npx prisma generate --schema=./src/config/prisma/schema.prisma && tsc",

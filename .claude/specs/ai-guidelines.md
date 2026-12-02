@@ -37,7 +37,7 @@ Usar el contexto del repositorio para ayudar sin alterar accidentalmente contrat
 
 ## Verificación y comunicación
 
-- Usar verificaciones disponibles (`npm run build`, pruebas focalizadas si existen). La suite `npm test` actualmente está sin configurar; mencionar limitaciones y no decir que pasó.
+- Usar verificaciones disponibles (`npm run build`, `npm test` Vitest unitario, pruebas focalizadas si existen). `npm test` no cubre DB/SuperTokens; mencionar limitaciones y no decir que hay cobertura de integración.
 - Confirmar que cambios en rutas tienen middleware/orden correctos; revisar las rutas específicas antes de `/:id`.
 - Revisar formato de respuesta/error y los casos de propiedad/no staff.
 - Para cambios de esquema, revisar la migración generada y los efectos sobre datos existentes; no ejecutar cambios destructivos sin autorización explícita.

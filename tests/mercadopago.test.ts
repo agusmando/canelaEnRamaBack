@@ -1,5 +1,4 @@
-import test from "node:test";
-import assert from "node:assert/strict";
+import { expect, test } from "vitest";
 import crypto from "node:crypto";
 import { verifyWebhookSignature } from "../src/config/mercadopago.js";
 
@@ -11,7 +10,7 @@ test("firma Mercado Pago válida", () => {
   const dataId = "987654";
   const manifest = `id:${dataId};request-id:${requestId};ts:${ts};`;
   const v1 = crypto.createHmac("sha256", "test-secret").update(manifest).digest("hex");
-  assert.equal(verifyWebhookSignature(`ts=${ts},v1=${v1}`, requestId, dataId).ok, true);
+  expect(verifyWebhookSignature(`ts=${ts},v1=${v1}`, requestId, dataId).ok).toBe(true);
   if (previous === undefined) delete process.env.MP_WEBHOOK_SECRET;
   else process.env.MP_WEBHOOK_SECRET = previous;
 });
@@ -19,7 +18,7 @@ test("firma Mercado Pago válida", () => {
 test("firma Mercado Pago rechazada sin coincidencia", () => {
   const previous = process.env.MP_WEBHOOK_SECRET;
   process.env.MP_WEBHOOK_SECRET = "test-secret";
-  assert.equal(verifyWebhookSignature("ts=1,v1=bad", "request", "123").ok, false);
+  expect(verifyWebhookSignature("ts=1,v1=bad", "request", "123").ok).toBe(false);
   if (previous === undefined) delete process.env.MP_WEBHOOK_SECRET;
   else process.env.MP_WEBHOOK_SECRET = previous;
 });

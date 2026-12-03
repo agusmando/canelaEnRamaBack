@@ -43,7 +43,7 @@ const fakeRes = () => {
 const fakeReq = (roles: string[], method = "GET") => ({ method, session: { getUserId: () => "u1" }, userRoles: roles });
 
 describe("requirePermission", () => {
-  const check = requirePermission("catalog.edit")[1];
+  const check = requirePermission("catalog.edit").at(-1)!;
 
   it("deja pasar con el permiso", async () => {
     const next = vi.fn();

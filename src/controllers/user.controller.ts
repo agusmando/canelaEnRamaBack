@@ -120,6 +120,33 @@ export class UserController {
     }
   }
 
+  async deactivate(req: any, res: any, next: any) {
+    try {
+      const user = await this.userService.deactivate(getActor(req), req.params.supertokensId);
+      res.status(200).json(new BaseResponse(200, "Cuenta dada de baja", user));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async reactivate(req: any, res: any, next: any) {
+    try {
+      const user = await this.userService.reactivate(getActor(req), req.params.supertokensId);
+      res.status(200).json(new BaseResponse(200, "Cuenta reactivada", user));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async remove(req: any, res: any, next: any) {
+    try {
+      const result = await this.userService.remove(getActor(req), req.params.supertokensId);
+      res.status(200).json(new BaseResponse(200, "Cuenta eliminada", result));
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async invite(req: any, res: any, next: any) {
     try {
       const result = await this.userService.invite(getActor(req), req.body ?? {});

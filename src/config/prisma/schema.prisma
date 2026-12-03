@@ -310,6 +310,11 @@ model User {
   name          String?
   avatarUrl     String?
   role          UserRole     @default(CONSUMER)
+  // Cuenta dada de baja desde el panel: no puede entrar a la tienda ni al dashboard.
+  disabledAt    DateTime?
+  // Baja lógica: la cuenta de SuperTokens se borra y los datos personales se
+  // anonimizan, pero la fila queda como tombstone para conservar pedidos y reseñas.
+  deletedAt     DateTime?
   // Preferencias del comprador sincronizadas desde la tienda (favoritos, vistos recientemente).
   prefs         Json?
   createdAt     DateTime     @default(now())

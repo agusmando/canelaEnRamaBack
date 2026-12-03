@@ -13,6 +13,9 @@ router.post("/invite", ...manageUsers, userController.invite.bind(userController
 router.get("/:supertokensId/detail", ...manageUsers, userController.detail.bind(userController));
 router.put("/:supertokensId/role", ...manageUsers, userController.setRole.bind(userController));
 router.post("/:supertokensId/revoke-sessions", ...manageUsers, userController.revokeSessions.bind(userController));
+router.post("/:supertokensId/deactivate", ...manageUsers, userController.deactivate.bind(userController));
+router.post("/:supertokensId/reactivate", ...manageUsers, userController.reactivate.bind(userController));
+router.delete("/:supertokensId", ...manageUsers, userController.remove.bind(userController));
 
 router.get("/me", isAuthenticated, attachRoles, userController.getMe.bind(userController));
 router.get("/prefs", isAuthenticated, userController.getPrefs.bind(userController));

@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import supertokens from "supertokens-node";
 import EmailPassword from "supertokens-node/recipe/emailpassword";
 import EmailVerification from "supertokens-node/recipe/emailverification";
@@ -59,6 +60,8 @@ const USER_SELECT = {
   name: true,
   avatarUrl: true,
   createdAt: true,
+  disabledAt: true,
+  deletedAt: true,
   _count: { select: { orders: true } },
 } as const;
 
@@ -151,9 +154,10 @@ export class UserService {
       where.supertokensId = { in: [...map.keys()] };
     }
 
-    // Los compradores anónimos (checkout sin cuenta) no son clientes registrables
+    // Los compradores anónimos (checkout sin cuenta) y las cuentas eliminadas no se gestionan
     const notGuest = { supertokensId: { not: { startsWith: "guest:" } } };
     where.AND = [...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []), notGuest];
+    where.deletedAt = null;
 
     const [rows, total] = await Promise.all([
       this.prisma.user.findMany({
@@ -171,7 +175,9 @@ export class UserService {
       select: { supertokensId: true },
     });
     const counts: Record<string, number> = {
-      total: await this.prisma.user.count({ where: { supertokensId: { not: { startsWith: "guest:" } } } }),
+      total: await this.prisma.user.count({
+        where: { supertokensId: { not: { startsWith: "guest:" } }, deletedAt: null },
+      }),
       STAFF: known.length,
     };
     for (const { supertokensId } of known) {
@@ -191,7 +197,7 @@ export class UserService {
 
   async detail(supertokensId: string) {
     const user = await this.prisma.user.findUnique({ where: { supertokensId }, select: USER_SELECT });
-    if (!user) throw new NotFoundError("Usuario no encontrado");
+    if (!user || user.deletedAt) throw new NotFoundError("Usuario no encontrado");
     const roleResult: any = await UserRoles.getRolesForUser(TENANT, supertokensId);
     if (roleResult.status !== "OK") throw new ConflictError("No se pudieron consultar los roles de la cuenta");
     const authUser = await supertokens.getUser(supertokensId);
@@ -218,6 +224,7 @@ export class UserService {
       name: user.name?.trim() || null,
       avatarUrl: user.avatarUrl || null,
       createdAt: user.createdAt,
+      disabledAt: user.disabledAt ?? null,
       ordersCount: user._count?.orders ?? 0,
       role,
       roles,
@@ -262,6 +269,101 @@ export class UserService {
     if (!user) throw new NotFoundError("Usuario no encontrado");
     const revoked = await Session.revokeAllSessionsForUser(supertokensId, true, TENANT);
     return { revoked: revoked.length };
+  }
+
+  /** Usuario gestionable: existe, no es invitado y no está eliminado. */
+  private async managedUser(supertokensId: string) {
+    if (supertokensId.startsWith("guest:")) {
+      throw new ValidationError("Las compras de invitado no son cuentas: no se pueden gestionar");
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { supertokensId },
+      select: { id: true, disabledAt: true, deletedAt: true },
+    });
+    if (!user) throw new NotFoundError("Usuario no encontrado");
+    return user;
+  }
+
+  private assertNotSelf(actor: Actor, supertokensId: string, action: string) {
+    if (supertokensId === actor.userId) {
+      throw new ConflictError(`No podés ${action} tu propia cuenta`);
+    }
+  }
+
+  /** Misma regla que al cambiar roles: no dejar el panel sin administradores. */
+  private async assertNotLastAdmin(supertokensId: string) {
+    const roleResult: any = await UserRoles.getRolesForUser(TENANT, supertokensId);
+    if (roleResult.status !== "OK") throw new ConflictError("No se pudieron consultar los roles de la cuenta");
+    if (!roleResult.roles.includes("ADMIN")) return;
+    const admins: any = await UserRoles.getUsersThatHaveRole(TENANT, "ADMIN");
+    if (admins.status !== "OK") throw new ConflictError("No se pudo verificar que exista otro administrador");
+    if (admins.users.length <= 1) throw new ConflictError("Tiene que quedar al menos un administrador");
+  }
+
+  /** Baja temporal: bloquea el acceso a la tienda y al panel hasta reactivarla. */
+  async deactivate(actor: Actor, supertokensId: string) {
+    this.assertNotSelf(actor, supertokensId, "dar de baja");
+    const user = await this.managedUser(supertokensId);
+    if (user.deletedAt) throw new ConflictError("La cuenta ya fue eliminada");
+    if (user.disabledAt) return this.detail(supertokensId);
+    await this.assertNotLastAdmin(supertokensId);
+    await this.prisma.user.update({ where: { supertokensId }, data: { disabledAt: new Date() } });
+    await Session.revokeAllSessionsForUser(supertokensId, true, TENANT);
+    return this.detail(supertokensId);
+  }
+
+  async reactivate(actor: Actor, supertokensId: string) {
+    this.assertNotSelf(actor, supertokensId, "reactivar");
+    const user = await this.managedUser(supertokensId);
+    if (user.deletedAt) throw new ConflictError("La cuenta fue eliminada y no se puede reactivar");
+    if (!user.disabledAt) return this.detail(supertokensId);
+    await this.prisma.user.update({ where: { supertokensId }, data: { disabledAt: null } });
+    return this.detail(supertokensId);
+  }
+
+  /**
+   * Eliminación: borra la cuenta de SuperTokens (login, roles y sesiones) y
+   * anonimiza la fila local. Los pedidos y reseñas se conservan porque la
+   * tombstone sigue referenciada por userSuperTokensId.
+   */
+  async remove(actor: Actor, supertokensId: string) {
+    this.assertNotSelf(actor, supertokensId, "eliminar");
+    const user = await this.managedUser(supertokensId);
+    if (user.deletedAt) return { deleted: true };
+    await this.assertNotLastAdmin(supertokensId);
+
+    // Primero SuperTokens: si falla acá no se tocó nada y se puede reintentar.
+    const authUser = await supertokens.getUser(supertokensId);
+    if (authUser) {
+      const result = await supertokens.deleteUser(supertokensId);
+      if (result.status !== "OK") throw new ConflictError("No se pudo eliminar la cuenta de acceso");
+    }
+
+    await this.prisma.$transaction(async (tx: any) => {
+      await tx.user.update({
+        where: { supertokensId },
+        data: {
+          email: null,
+          name: null,
+          avatarUrl: null,
+          prefs: Prisma.DbNull,
+          role: "CONSUMER",
+          disabledAt: null,
+          deletedAt: new Date(),
+        },
+      });
+      await tx.userAddress.deleteMany({ where: { userSuperTokensId: supertokensId } });
+      const carts = await tx.cart.findMany({
+        where: { userSuperTokensId: supertokensId },
+        select: { id: true },
+      });
+      if (carts.length) {
+        const cartIds = carts.map((cart: any) => cart.id);
+        await tx.cartItem.deleteMany({ where: { cartId: { in: cartIds } } });
+        await tx.cart.deleteMany({ where: { id: { in: cartIds } } });
+      }
+    });
+    return { deleted: true };
   }
 
   async invite(actor: Actor, input: { email?: unknown; name?: unknown; role?: unknown }) {

@@ -17,6 +17,24 @@ const toNumber = (value: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+/** Con multipart/form-data los arrays/objetos pueden llegar como string JSON. */
+const parseJsonField = <T>(value: T | string | undefined): T | undefined => {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    throw new ValidationError("JSON inválido en un campo del formulario");
+  }
+};
+
+const parseArrayField = <T>(value: T[] | string | undefined, field: string): T[] | undefined => {
+  const parsed = parseJsonField<T[] | undefined>(value as any);
+  if (parsed !== undefined && !Array.isArray(parsed)) {
+    throw new ValidationError(`${field} debe ser una lista`);
+  }
+  return parsed;
+};
+
 export class ProductVariantService extends GenericServiceImpl<
   ProductVariantDto,
   CreateProductVariantDto,
@@ -109,6 +127,12 @@ export class ProductVariantService extends GenericServiceImpl<
     try {
       if (!id) throw new NotFoundError();
       if (!data) throw new ValidationError("body vacío");
+
+      // multipart/form-data: los campos de receta e imágenes pueden venir como JSON string.
+      data.removeImages = parseArrayField(data.removeImages, "removeImages");
+      data.addComponents = parseArrayField(data.addComponents, "addComponents");
+      data.removeComponents = parseArrayField(data.removeComponents, "removeComponents");
+      data.editComponents = parseArrayField(data.editComponents, "editComponents");
 
       const result = await this.productVariantRepository.withTransaction(async (tx) => {
         const updated: any = await this.productVariantRepository.updateVariant(

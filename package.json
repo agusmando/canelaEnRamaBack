@@ -8,6 +8,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "dev": "tsx watch src/server.ts",
+    "dev:dev": "DOTENV_CONFIG_PATH=.env.dev tsx watch src/server.ts",
     "build": "npx prisma generate --schema=./src/config/prisma/schema.prisma && tsc",
     "start": "node dist/server.js",
     "seed:images": "tsx scripts/seed-images.ts",

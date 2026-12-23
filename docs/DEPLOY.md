@@ -201,3 +201,52 @@ build, rewrites de SPA y headers de seguridad (Vercel no lee `_headers`).
 - Render: alertas de deploy fallido y de health check por mail.
 - UptimeRobot (gratis) sobre `/api/health`, la tienda y el panel.
 - Errores: Sentry (free) en backend y frontends.
+
+---
+
+## 8. Migrar de las URLs de Render/Vercel/Pages a `canelaenrama.com.ar`
+
+Mientras el dominio no exista, todo se prueba con las URLs provisionales
+(`canelaenramaback.onrender.com`, `canela-en-rama-api-dev.onrender.com`,
+`*.pages.dev`, `*.vercel.app`). `render.yaml` y los CSP **ya apuntan al
+dominio final**, así que los mails (`WEB_URL`) y las URLs de Mercado Pago
+(`API_PUBLIC_URL`) salen con `canelaenrama.com.ar` desde el primer deploy:
+conviene registrar el dominio antes de que haya tráfico real, o volver esas
+variables a las URLs provisionales hasta el cutover.
+
+Pasos cuando el dominio esté registrado en nic.ar:
+
+1. **DNS**: delegar el dominio a Cloudflare DNS (gratis) y cargar los records
+   que indique cada proveedor (Render da un CNAME por servicio; Cloudflare
+   Pages y Vercel también). El apex `canelaenrama.com.ar` necesita CNAME
+   flattening de Cloudflare o ALIAS/ANAME según el DNS elegido.
+2. **Render**: Settings → Custom Domains en `canela-en-rama-api`
+   (`api.`) y `canela-en-rama-api-dev` (`api-dev.`). Render emite el TLS solo.
+3. **Cloudflare Pages**: Custom domains `canelaenrama.com.ar` + `www` →
+   producción; `dev.canelaenrama.com.ar` → rama `develop`.
+4. **Vercel**: `admin.canelaenrama.com.ar` → producción;
+   `admin-dev.canelaenrama.com.ar` → rama `develop` (Git Branch).
+5. **Variables de Pages/Vercel**: `VITE_API_URL`, `API_URL` y `SITE_URL` ya
+   apuntan al dominio (ver secciones 4 y 5); solo verificar que estén cargadas
+   en cada entorno.
+6. **cron-job.org** (keep-alive del plan free): cambiar las dos URLs de
+   `/api/health` a `https://api.canelaenrama.com.ar/api/health` y
+   `https://api-dev.canelaenrama.com.ar/api/health`. Las jobs no se actualizan
+   solas: hay que editarlas a mano.
+7. **Google OAuth**: agregar las redirect URIs de prod a los OAuth clients
+   (sección 2). Hasta que el dominio resuelva, el login con Google en las URLs
+   provisionales no está en la lista blanca.
+8. **Mercado Pago**: en el panel de MP, actualizar la URL de notificación a
+   `https://api.canelaenrama.com.ar/api/payment/webhook` (y la de dev si
+   aplica). `back_urls` salen de `WEB_URL`, automático.
+9. **SuperTokens**: no hay que tocar nada — `apiDomain`/`websiteDomain` salen
+   de `API_DOMAIN`/`WEBSITE_DOMAIN` (ya en `render.yaml`). Verificar que el
+   dashboard del core responda.
+10. **Mails**: verificar el remitente `@canelaenrama.com.ar` en Brevo/SMTP y
+    cargar los records SPF/DKIM/DMARC en el DNS.
+11. **Verificación post-cutover**: `GET https://api.canelaenrama.com.ar/api/health`
+    → 200, login email + Google en tienda y panel, compra de prueba (webhook
+    MP), mails con links al dominio, `/sitemap.xml` y Search Console.
+
+Rollback: si algo falla, las URLs provisionales de Render/Vercel/Pages siguen
+vivas — alcanza con volver a apuntar las variables y los jobs de cron-job.org.

@@ -19,6 +19,7 @@ import { isMercadoPagoConfigured } from "../config/mercadopago.js";
 import { streetLine, ShippingQuoteService, type ShippingQuote } from "./shipping-quote.service.js";
 import { createHash } from "node:crypto";
 import { orderMails, type OrderMailKind } from "./order-mail.service.js";
+import { GuestVerificationService } from "./guest-verification.service.js";
 import { orderChargeTotal } from "../utils/pricing.js";
 import { newTrackingCode } from "../utils/trackingCode.js";
 import { computeOrderStats } from "./order-stats.js";
@@ -150,6 +151,7 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
     private readonly shipmentRepository = new ShipmentRepository(),
     private readonly shippingQuotes = new ShippingQuoteService(),
     private readonly discountCodeService = new DiscountCodeService(),
+    private readonly guestVerification = new GuestVerificationService(),
   ) {
     super(orderRepository);
   }
@@ -274,6 +276,10 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
     if (paymentType !== "CASH") {
       throw new ValidationError("Como invitado podés pagar en efectivo o transferencia al retirar. Para pagar online iniciá sesión.");
     }
+    // El invitado tiene que demostrar que el email es suyo (código por mail):
+    // sin esto cualquiera podía crear pedidos —y disparar mails— a nombre de
+    // un email ajeno.
+    await this.guestVerification.assertCode(email, guest.code);
 
     const guestId = guestUserId(email);
     await sharedPrisma.user.upsert({
@@ -312,6 +318,11 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
       );
       return this.orderRepository.getOrder(created.id, tx);
     });
+
+    // Pedido creado: el código ya no sirve para otra compra.
+    await this.guestVerification.consume(email).catch((e) =>
+      log.warn({ event: "guest_code_consume_failed", err: String(e) }, "No se pudo invalidar el código de invitado"),
+    );
 
     this.logCreated(order, guestId, true);
     this.mailReceived(order);

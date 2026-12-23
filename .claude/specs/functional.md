@@ -68,6 +68,7 @@ Los roles que protege el middleware son de SuperTokens UserRoles. No asumir que 
 - `POST /order` requiere usuario autenticado y acepta ítems directos o creación `fromCart`. La transacción lee el carrito propio, bloquea/descarga stock, crea orden con snapshots y vacía carrito de forma atómica.
 - Checkout ajusta el surtido al stock real: puede reducir paquetes del tamaño pedido e intentar presentaciones menores; si no hay stock cancela la línea. Si todas las líneas se cancelan, falla la creación.
 - Las líneas de orden almacenan snapshots de nombre, variante, precio, descuento y oferta para que cambios posteriores del catálogo no alteren compras históricas.
+- `POST /order/guest` permite checkout sin cuenta solo para retiro (`PICKUP`) y pago en el local (`CASH`). Persiste un usuario interno `guest:<hash del email>` y crea un envío `PICKUP` con código de seguimiento público. Exige verificación de email: `POST /order/guest/code` envía un código de 6 dígitos (hash + vencimiento 10 min + tope de intentos y reenvíos en `GuestEmailVerification`) que el cliente presenta como `guest.code`. Sin código válido no se crea el pedido. `POST /order/guest/cancel` permite al invitado cancelar con el código de seguimiento mientras la orden siga `PENDING` y sin pago aprobado.
 
 ## 6. Órdenes, estados y devoluciones
 
@@ -166,6 +167,7 @@ Prefijo común `/api`. Los métodos múltiples separados por coma comparten path
 | `GET` | `/cart/item` | Staff | Lectura interna de ítems de carrito. |
 | `GET` | `/order` | Staff | Listar órdenes. |
 | `POST` | `/order` | Autenticada | Crear orden desde ítems o carrito. |
+| `POST` | `/order/guest`, `/order/guest/code`, `/order/guest/cancel` | Público | Checkout de invitado: código de verificación por email y cancelación por código de seguimiento. |
 | `GET` | `/order/mine` | Autenticada | Listar órdenes propias. |
 | `GET`, `PUT` | `/order/:id` | Autenticada | Consultar/actualizar orden con control de propiedad/rol. |
 | `GET` | `/order/item`, `/order/item/:id` | Staff | Consultar ítems de órdenes. |

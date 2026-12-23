@@ -2,6 +2,7 @@ import { OrderDto } from "../dto/order/order.dto.js";
 import { CreateOrderDto } from "../dto/order/create-order.dto.js";
 import { UpdateOrderDto } from "../dto/order/update-order.dto.js";
 import { OrderService } from "../services/order.service.js";
+import { GuestVerificationService } from "../services/guest-verification.service.js";
 import { BaseResponse, PaginatedResponse } from "../utils/responseFormat.js";
 import { GenericControllerImpl, parseId } from "./generic-impl.controller.js";
 import { getActor } from "../middleware/auth.middleware.js";
@@ -12,10 +13,12 @@ export class OrderController extends GenericControllerImpl<
   UpdateOrderDto
 > {
   readonly orderService: OrderService;
+  readonly guestVerification: GuestVerificationService;
 
-  constructor(orderService = new OrderService()) {
+  constructor(orderService = new OrderService(), guestVerification = new GuestVerificationService()) {
     super(orderService);
     this.orderService = orderService;
+    this.guestVerification = guestVerification;
   }
 
   async create(req: any, res: any, next: any) {
@@ -32,6 +35,16 @@ export class OrderController extends GenericControllerImpl<
     try {
       const response = await this.orderService.createGuestOrder(req.body);
       res.status(201).json(new BaseResponse(201, "Guest order created", response));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** POST /order/guest/code — manda el código de verificación al email del invitado. */
+  async sendGuestCode(req: any, res: any, next: any) {
+    try {
+      const response = await this.guestVerification.sendCode(req.body?.email);
+      res.status(200).json(new BaseResponse(200, "Verification code sent", response));
     } catch (error) {
       next(error);
     }

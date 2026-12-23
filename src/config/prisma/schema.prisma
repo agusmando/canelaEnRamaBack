@@ -616,3 +616,16 @@ enum ShipmentStatus {
   RETURNED
   CANCELLED
 }
+
+// Código de verificación por email para el checkout de invitado (POST /order/guest/code).
+// El código viaja por mail; acá solo queda el hash, con vencimiento e intentos.
+model GuestEmailVerification {
+  id        Int      @id @default(autoincrement())
+  email     String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+}

@@ -16,6 +16,7 @@ router
   .get(...requirePermission("orders.manage"), orderController.findAll.bind(orderController))
   .post(...user, orderController.create.bind(orderController));
 router.post("/guest", orderController.createGuest.bind(orderController));
+router.post("/guest/code", orderController.sendGuestCode.bind(orderController));
 router.post("/guest/cancel", orderController.cancelGuest.bind(orderController));
 router.post(
   "/counter",

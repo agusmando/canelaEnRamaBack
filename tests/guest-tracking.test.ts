@@ -107,6 +107,86 @@ describe("seguimiento público de pedidos de invitado", () => {
   });
 });
 
+describe("cancelación pública del pedido de invitado", () => {
+  let order: any;
+  let shipmentCalls: any[];
+  let orderCalls: any[];
+  let orderService: any;
+
+  beforeEach(() => {
+    notify.mockReset();
+    shipmentCalls = [];
+    orderCalls = [];
+    order = guestOrder();
+
+    const orderRepo = {
+      withTransaction: (cb: any) => cb({}),
+      getOrder: vi.fn(async () => order),
+      updateOrderFields: vi.fn(async (_id: number, fields: any) => {
+        orderCalls.push(fields);
+        return { ...order, ...fields, id: order.id, status: fields.status ?? order.status };
+      }),
+      updateItem: vi.fn(async () => ({})),
+    };
+    const stockRepo = { createStockMovement: vi.fn(async () => ({})) };
+    const shipmentRepo = {
+      lockOrder: vi.fn(async () => {}),
+      getById: vi.fn(async () => ({ ...order.shipment, orderId: order.id })),
+      updateShipment: vi.fn(async (_id: number, fields: any, event: any) => {
+        shipmentCalls.push({ fields, event });
+        return {};
+      }),
+      // ORDER_SUMMARY del repositorio: solo lo mínimo para autorizar la cancelación.
+      findByTrackingCode: vi.fn(async (code: string) =>
+        code === "CER-ABC123"
+          ? {
+              id: 3,
+              orderId: order.id,
+              order: { id: order.id, status: order.status, userSuperTokensId: order.userSuperTokensId },
+            }
+          : null,
+      ),
+    };
+    const pricing = { lineTotal: () => 100 };
+
+    orderService = new OrderService(
+      orderRepo as any,
+      {} as any,
+      stockRepo as any,
+      pricing as any,
+      {} as any,
+      shipmentRepo as any,
+      {} as any,
+      {} as any,
+    );
+  });
+
+  it("cancela la orden por código de seguimiento, repone stock y avisa por mail", async () => {
+    const res = await orderService.cancelGuestOrder("cer-abc123");
+
+    expect(res).toEqual({ orderId: 7, status: "CANCELLED" });
+    expect(orderCalls.at(-1)).toMatchObject({ status: "CANCELLED" });
+    expect(shipmentCalls.at(-1)?.fields.status).toBe("CANCELLED");
+    expect(notify).toHaveBeenCalledWith("cancelled", 7, { itemIds: [] });
+  });
+
+  it("no cancela pedidos de clientes con cuenta", async () => {
+    order.userSuperTokensId = "user-real-1";
+    await expect(orderService.cancelGuestOrder("CER-ABC123")).rejects.toThrow(/desde tu cuenta/);
+    expect(orderCalls).toHaveLength(0);
+  });
+
+  it("no cancela cuando la orden ya está en preparación", async () => {
+    order.status = "PROCESSING";
+    await expect(orderService.cancelGuestOrder("CER-ABC123")).rejects.toThrow(/en preparación/);
+    expect(orderCalls).toHaveLength(0);
+  });
+
+  it("código inexistente → 404", async () => {
+    await expect(orderService.cancelGuestOrder("CER-NOPE")).rejects.toThrow(/No encontramos/);
+  });
+});
+
 describe("eventos de envío sobre la orden", () => {
   let shipment: any;
   let orderCalls: any[];

@@ -19,6 +19,7 @@ const ORDER_SUMMARY = {
       status: true,
       userSuperTokensId: true,
       totalPrice: true,
+      paymentStatus: true,
       createdAt: true,
       user: { select: { name: true, email: true } },
     },

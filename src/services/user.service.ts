@@ -23,6 +23,7 @@ import { NotFoundError } from "../errors/application/NotFoundError.js";
 import { ValidationError } from "../errors/application/ValidationError.js";
 import type { Actor } from "../middleware/auth.middleware.js";
 import { UserRepository } from "../repository/user.repository.js";
+import { guestUserId } from "./order.service.js";
 import { errInfo, getLogger } from "../config/logger.js";
 
 const log = getLogger("users");
@@ -92,6 +93,39 @@ export class UserService {
       data: { prefs: { favorites: prefs.favorites, recent: prefs.recent } },
     });
     return prefs;
+  }
+
+  /**
+   * Vincula las compras de invitado con la cuenta: si el email de la cuenta
+   * está verificado y coincide con el del checkout de invitado
+   * (`guest:<hash del email>`), las órdenes pasan a nombre del usuario y dejan
+   * de figurar como invitado. Idempotente; la web lo llama al ingresar y al
+   * restaurar sesión (cubre también "verifiqué el email después").
+   */
+  async claimGuestOrders(actor: Actor) {
+    const authUser: any = await supertokens.getUser(actor.userId!);
+    const guestIds = (authUser?.emails ?? [])
+      .filter((email: string) => this.emailIsVerified(authUser, email))
+      .map((email: string) => guestUserId(email));
+    if (!guestIds.length) return { claimed: 0 };
+    const result = await this.prisma.order.updateMany({
+      where: { userSuperTokensId: { in: guestIds } },
+      data: { userSuperTokensId: actor.userId },
+    });
+    if (result.count) {
+      log.info(
+        { userId: actor.userId, claimed: result.count, event: "guest_orders_claimed" },
+        `${result.count} pedido(s) de invitado vinculados a la cuenta`,
+      );
+    }
+    return { claimed: result.count };
+  }
+
+  /** El email está verificado si algún método de login verificado le corresponde. */
+  private emailIsVerified(authUser: any, email: string) {
+    return (authUser?.loginMethods ?? []).some(
+      (m: any) => m.verified && typeof m.hasSameEmailAs === "function" && m.hasSameEmailAs(email),
+    );
   }
 
   roleCatalog() {

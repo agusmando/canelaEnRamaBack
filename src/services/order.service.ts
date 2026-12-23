@@ -111,6 +111,22 @@ function pickupShipmentPath(from: string, to: string): string[] {
 
 /** El cliente solo puede cancelar mientras nadie empezó a preparar la orden. */
 const CUSTOMER_CANCELLABLE = ["PENDING"];
+
+/**
+ * El invitado puede cancelar su pedido desde el seguimiento público solo
+ * mientras la orden siga PENDING y sin pago aprobado/en revisión (los pedidos
+ * de invitado se pagan al retirar, así que en la práctica siempre se puede
+ * hasta que el local empiece a prepararlo).
+ */
+export const guestOrderCancellable = (order: any) =>
+  !!order &&
+  String(order.userSuperTokensId ?? "").startsWith("guest:") &&
+  CUSTOMER_CANCELLABLE.includes(order.status) &&
+  !["APPROVED", "IN_PROCESS"].includes(order.paymentStatus);
+
+/** supertokensId interno del comprador invitado: hash del email normalizado del checkout. */
+export const guestUserId = (email: string) =>
+  `guest:${createHash("sha256").update(String(email).trim().toLowerCase()).digest("hex").slice(0, 24)}`;
 const CLOSED_ITEM_STATUSES = ["CANCELLED", "RETURNED", "OUT_OF_STOCK"];
 
 type Fulfillment = {
@@ -259,7 +275,7 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
       throw new ValidationError("Como invitado podés pagar en efectivo o transferencia al retirar. Para pagar online iniciá sesión.");
     }
 
-    const guestId = `guest:${createHash("sha256").update(email).digest("hex").slice(0, 24)}`;
+    const guestId = guestUserId(email);
     await sharedPrisma.user.upsert({
       where: { supertokensId: guestId },
       update: { email, name },
@@ -304,6 +320,32 @@ export class OrderService extends GenericServiceImpl<OrderDto, CreateOrderDto, U
       `Pedido de invitado ${order?.id} creado`,
     );
     return order;
+  }
+
+  /**
+   * Cancelación pública del pedido de invitado (POST /order/guest/cancel).
+   * El mail de confirmación enlaza al seguimiento público y desde ahí el
+   * invitado puede cancelar. Se autoriza por el código de seguimiento (el
+   * secreto que le llegó por mail), nunca por el id de la orden, que es
+   * correlativo. Aplica las mismas reglas que la cancelación del cliente
+   * logueado: solo PENDING y sin pago aprobado/en revisión.
+   */
+  async cancelGuestOrder(trackingCode: string) {
+    const code = String(trackingCode ?? "").trim().toUpperCase();
+    if (!code) throw new ValidationError("Falta el código de seguimiento");
+    const shipment: any = await this.shipmentRepository.findByTrackingCode(code);
+    const order = shipment?.order;
+    if (!shipment || !order) throw new NotFoundError("No encontramos ese pedido");
+    if (!String(order.userSuperTokensId ?? "").startsWith("guest:")) {
+      throw new ForbidenError("Este pedido se cancela desde tu cuenta");
+    }
+    const updated = await this.updateOrder(
+      order.id,
+      { status: "CANCELLED" } as UpdateOrderDto,
+      { userId: order.userSuperTokensId, roles: [], permissions: [], isStaff: false },
+    );
+    // Respuesta mínima: el seguimiento público no expone datos del cliente.
+    return { orderId: updated.id, status: updated.status };
   }
 
   /**

@@ -17,6 +17,7 @@ router.post("/:supertokensId/deactivate", ...manageUsers, userController.deactiv
 router.post("/:supertokensId/reactivate", ...manageUsers, userController.reactivate.bind(userController));
 router.delete("/:supertokensId", ...manageUsers, userController.remove.bind(userController));
 
+router.post("/claim-guest-orders", isAuthenticated, attachRoles, userController.claimGuestOrders.bind(userController));
 router.get("/me", isAuthenticated, attachRoles, userController.getMe.bind(userController));
 router.get("/prefs", isAuthenticated, userController.getPrefs.bind(userController));
 router.put("/prefs", isAuthenticated, userController.savePrefs.bind(userController));

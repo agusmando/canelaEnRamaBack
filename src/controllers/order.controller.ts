@@ -37,6 +37,16 @@ export class OrderController extends GenericControllerImpl<
     }
   }
 
+  /** POST /order/guest/cancel — el invitado cancela su pedido con el código de seguimiento. */
+  async cancelGuest(req: any, res: any, next: any) {
+    try {
+      const response = await this.orderService.cancelGuestOrder(req.body?.trackingCode);
+      res.status(200).json(new BaseResponse(200, "Order cancelled", response));
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /** POST /order/counter — venta de mostrador (staff): queda entregada y cobrada. */
   async createCounterSale(req: any, res: any, next: any) {
     try {

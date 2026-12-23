@@ -26,6 +26,16 @@ export class UserController {
     }
   }
 
+  /** POST /user/claim-guest-orders — pasa a la cuenta las compras hechas como invitado con el mismo email verificado. */
+  async claimGuestOrders(req: any, res: any, next: any) {
+    try {
+      const result = await this.userService.claimGuestOrders(getActor(req));
+      res.status(200).json(new BaseResponse(200, "Compras de invitado vinculadas", result));
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /** GET /user/prefs — favoritos y vistos recientemente del comprador. */
   async getPrefs(req: any, res: any, next: any) {
     try {

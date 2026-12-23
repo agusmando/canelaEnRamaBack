@@ -202,6 +202,13 @@ export function buildOrderMail(kind: OrderMailKind, order: any, extra: OrderMail
   const orderLink = guestTracking
     ? { label: "Seguir mi pedido", href: `${webUrl()}/seguimiento/${guestTracking}` }
     : { label: "Ver mi pedido", href: `${webUrl()}/mi-cuenta/pedidos/${order.id}` };
+  // El invitado no tiene cuenta: el mail de confirmación es el único lugar
+  // donde puede cancelar (mientras el pedido siga pendiente de preparación).
+  const guestCancelHint = guestTracking
+    ? p(
+        `¿Te arrepentiste? Podés <a href="${webUrl()}/seguimiento/${guestTracking}?cancelar=1" style="color:#cc3b1d">cancelar tu pedido</a> desde el seguimiento, mientras no hayamos empezado a prepararlo.`,
+      )
+    : "";
   const payment = PAYMENT_LABEL[order.paymentType] ?? order.paymentType;
 
   switch (kind) {
@@ -214,6 +221,7 @@ export function buildOrderMail(kind: OrderMailKind, order: any, extra: OrderMail
             hi +
             p("Ya lo estamos preparando. Te avisamos por mail cuando esté listo.") +
             stockChanges(order) +
+            guestCancelHint +
             itemsTable(order) +
             p(`<strong>Pago:</strong> ${escapeHtml(payment)}.<br><strong>Entrega:</strong> ${deliveryText(order)}`) +
             (order.estimatedReadyAt

@@ -12,7 +12,7 @@ import {
 } from "../dto/shipment/shipment.dto.js";
 import { ShipmentRepository } from "../repository/shipment.repository.js";
 import { OrderRepository } from "../repository/order.repository.js";
-import { ORDER_TRANSITIONS } from "./order.service.js";
+import { ORDER_TRANSITIONS, guestOrderCancellable } from "./order.service.js";
 import { ValidationError } from "../errors/application/ValidationError.js";
 import { NotFoundError } from "../errors/application/NotFoundError.js";
 import { ConflictError } from "../errors/application/ConflictError.js";
@@ -251,6 +251,9 @@ export class ShipmentService extends GenericServiceImpl<
       deliveredAt: s.deliveredAt,
       createdAt: s.createdAt,
       events: s.events,
+      // El pedido de invitado se puede cancelar desde esta misma página
+      // (POST /order/guest/cancel) mientras siga pendiente de preparación.
+      canCancel: guestOrderCancellable(s.order),
     };
   }
 

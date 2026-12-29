@@ -251,8 +251,28 @@ export class GenericRepositoryImpl<T, U, V>
       }
       const children = Array.isArray(expand) ? expand : [String(expand)];
       include[field] = {
-        include: Object.fromEntries(children.filter(Boolean).map((c: string) => [c, true])),
+        include: this.buildInclude(children.filter(Boolean).map(String)),
       };
+    }
+    return include;
+  }
+
+  /**
+   * Arma un `include` de Prisma desde paths con puntos ("a.b.c" → anida
+   * `{ a: { include: { b: { include: { c: true } } } } }`).
+   */
+  private buildInclude(paths: string[]): Record<string, any> {
+    const include: Record<string, any> = {};
+    for (const path of paths) {
+      const [head, ...rest] = path.split(".");
+      if (!head) continue;
+      if (!rest.length) {
+        include[head] = include[head] && typeof include[head] === "object" ? include[head] : true;
+        continue;
+      }
+      const prev = include[head];
+      const nested = prev && typeof prev === "object" && prev.include ? prev.include : {};
+      include[head] = { include: { ...nested, ...this.buildInclude(rest) } };
     }
     return include;
   }

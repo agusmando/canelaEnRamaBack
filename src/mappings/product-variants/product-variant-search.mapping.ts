@@ -27,7 +27,8 @@ export const productVariantSearchQueryMapping = {
     field: "hasComponents",
     type: "relationArray",
     childField: "productVariantId",
-    expand: ["componentProduct"],
+    // componentProduct.product: la receta muestra "Producto · Variante"
+    expand: ["componentProduct.product"],
   },
   ofuscatedOffer: {
     field: "offers",

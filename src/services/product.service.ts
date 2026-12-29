@@ -133,9 +133,26 @@ export class ProductService extends GenericServiceImpl<
    * Actualiza datos del producto y gestiona variantes en lote.
    * Los precios/stock se modifican por variante (PUT /product/variant/:id).
    */
+  /** Un producto no se puede dar de baja si alguna de sus variantes es componente de un mix. */
+  async deactivate(id: number): Promise<ProductDto> {
+    const product: any = await this.productRepository.getById(id);
+    if (!product) throw new NotFoundError();
+    await this.productVariantRepository.assertNotUsedInMixRecipe(
+      (product.variants ?? []).map((v: any) => v.id),
+    );
+    return super.deactivate(id);
+  }
+
   async updateProduct(id: number, data: UpdateProductDto): Promise<ProductDto> {
     if (!id) throw new NotFoundError();
     if (!data) throw new BadRequestError();
+    // active=false también llega por PUT: misma regla que el DELETE /active
+    if (data.active === false) {
+      const product: any = await this.productRepository.getById(id);
+      await this.productVariantRepository.assertNotUsedInMixRecipe(
+        (product?.variants ?? []).map((v: any) => v.id),
+      );
+    }
 
     return this.productRepository.withTransaction(async (tx) => {
       const updated = await this.productRepository.update(id, data, tx);

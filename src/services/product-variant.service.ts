@@ -118,6 +118,12 @@ export class ProductVariantService extends GenericServiceImpl<
    *   - price / profitMargin: recalcula en cascada los mixes que usan esta variante.
    *   - add/edit/removeComponents: modifica la receta y recalcula el precio del mix.
    */
+  /** Una variante componente de un mix no se puede dar de baja. */
+  async deactivate(id: number): Promise<ProductVariantDto> {
+    await this.productVariantRepository.assertNotUsedInMixRecipe([id]);
+    return super.deactivate(id);
+  }
+
   async updateVariant(
     id: number,
     data: UpdateProductVariantDto,
@@ -127,6 +133,10 @@ export class ProductVariantService extends GenericServiceImpl<
     try {
       if (!id) throw new NotFoundError();
       if (!data) throw new ValidationError("body vacío");
+      // active=false también llega por PUT: misma regla que el DELETE /active
+      if (data.active === false) {
+        await this.productVariantRepository.assertNotUsedInMixRecipe([id]);
+      }
 
       // multipart/form-data: los campos de receta e imágenes pueden venir como JSON string.
       data.removeImages = parseArrayField(data.removeImages, "removeImages");

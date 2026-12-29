@@ -24,6 +24,14 @@ API Express + Prisma + SuperTokens. Ver también `../canelaEnRamaWeb` (tienda) y
 - **Dependencias**: correr `npm audit` periódicamente; preferir versiones publicadas hace +7 días.
 - **Logs**: no loguear tokens, `MP_ACCESS_TOKEN`, emails de clientes ni datos de pago completos.
 
+## Mixes (productos con receta)
+
+- `Dependency` une `mixVariantId` (el mix) con `productVariantId` (componente) y `quantity` (gramos si el componente es `KG`, unidades si no). `active=false` es la baja lógica del componente en la receta; re-agregarlo lo reactiva (upsert de `add_component_to_variant`). Las SP de stock solo consideran dependencias `active=true`.
+- **`availableWeb=false` es la forma correcta de que un componente no se venda suelto pero sí se use en mixes.** No usar `active=false` para eso: la baja está bloqueada cuando la variante figura en una receta y, además, el mix no valida componentes al vender (el stock del mix es propio, se carga produciendo con `stockIncrement>0` → `process_mix_production`).
+- No se puede dar de baja (`active=false`) una variante que sea componente de una receta activa ni cambiarle `contentMeasure` (altera el significado de las cantidades de la receta): `ProductVariantRepository.assertNotUsedInMixRecipe` responde 409 con la receta a actualizar. Cubre DELETE/PUT de variante y producto, `deactivateVariants`/`removeVariants` y `updateVariant`.
+- No se pueden crear ciclos entre mixes (A contiene B y B contiene A): `wouldCreateMixCycle` + `mixCycleError` en `ProductVariantService`. Los mixes de mixes sí están permitidos: el sub-mix se consume como stock propio y el precio se recalcula en cascada (máx. profundidad 5).
+- El precio del mix es la suma del precio de venta de cada componente (`price*(1+profitMargin)`); **ignora ofertas** de componentes. Se recalcula en cascada al cambiar precio/margen/receta de un componente.
+
 ## Convenciones
 
 - Errores de dominio en `src/errors/` (`ValidationError`, `ConflictError`, `NotFoundError`, `BadRequestError`, `ExternalServiceError`).

@@ -87,9 +87,14 @@ export class ProductVariantRepository extends GenericRepositoryImpl<
 
   /**
    * Lanza ConflictError si alguna de las variantes es componente de una receta
-   * de mix activa. Usar antes de cualquier baja (active=false).
+   * de mix activa. Usar antes de cualquier baja (active=false) o cambio de
+   * contentMeasure, que alterarían el significado de las cantidades de la receta.
    */
-  async assertNotUsedInMixRecipe(variantIds: number[], tx?: any) {
+  async assertNotUsedInMixRecipe(
+    variantIds: number[],
+    tx?: any,
+    reason: "deactivate" | "measure" = "deactivate",
+  ) {
     const deps = await this.findMixesUsingComponents(variantIds, tx);
     if (!deps.length) return;
 
@@ -105,6 +110,13 @@ export class ProductVariantRepository extends GenericRepositoryImpl<
 
     if (unique.length === 1) {
       const { component, mix } = unique[0];
+      if (reason === "measure") {
+        throw new ConflictError(
+          `No se puede cambiar la unidad de medida de «${component}»: es componente de la receta de «${mix}», ` +
+            `donde la cantidad está expresada en la unidad actual. Primero tenés que quitarla o reemplazarla ` +
+            `en la receta, cambiar la medida y volver a agregarla.`,
+        );
+      }
       throw new ConflictError(
         `No se puede dar de baja «${component}»: es componente de la receta de «${mix}». ` +
           `Primero tenés que quitarla o reemplazarla en la receta del mix y después volver a intentar.`,
@@ -112,6 +124,12 @@ export class ProductVariantRepository extends GenericRepositoryImpl<
     }
     const shown = unique.slice(0, 3).map((p) => `«${p.component}» en «${p.mix}»`).join(", ");
     const extra = unique.length > 3 ? ` y ${unique.length - 3} más` : "";
+    if (reason === "measure") {
+      throw new ConflictError(
+        `No se puede cambiar la unidad de medida: ${shown}${extra} son componentes de recetas de mix. ` +
+          `Primero tenés que actualizar esas recetas y después volver a intentar.`,
+      );
+    }
     throw new ConflictError(
       `No se puede dar de baja: ${shown}${extra} son componentes de recetas de mix. ` +
         `Primero tenés que actualizar esas recetas y después volver a intentar.`,
@@ -171,19 +189,47 @@ export class ProductVariantRepository extends GenericRepositoryImpl<
     }
   }
 
-  async removeComponent(mixVariantId: number, componentVariantId: number, tx?: any) {
+  /**
+   * Saca un componente de la receta sin borrar la fila (Dependency.active=false).
+   * Re-agregarlo funciona porque add_component_to_variant hace upsert con
+   * active=true. Las SP de stock ya ignoran dependencias inactivas.
+   */
+  async deactivateComponent(mixVariantId: number, componentVariantId: number, tx?: any) {
     try {
-      return await (tx ?? this.prisma).dependency.delete({
+      return await (tx ?? this.prisma).dependency.update({
         where: {
           mixVariantId_productVariantId: {
             mixVariantId: Number(mixVariantId),
             productVariantId: Number(componentVariantId),
           },
         },
+        data: { active: false },
       });
     } catch (error) {
       throw translatePrismaError(error);
     }
+  }
+
+  /**
+   * ¿Poner `componentVariantId` como componente de `mixVariantId` crearía un
+   * ciclo? Recorre las dependencias activas (componente → mixes que lo usan no;
+   * mix → sus componentes) y verifica si el mix ya es componente transitivo
+   * del componente.
+   */
+  async wouldCreateMixCycle(componentVariantId: number, mixVariantId: number, tx?: any): Promise<boolean> {
+    const rows = await (tx ?? this.prisma).$queryRaw<{ exists: boolean }[]>`
+      WITH RECURSIVE tree AS (
+        SELECT d."productVariantId" AS vid
+        FROM "Dependency" d
+        WHERE d."mixVariantId" = ${Number(componentVariantId)} AND d.active = true
+        UNION
+        SELECT d."productVariantId"
+        FROM "Dependency" d
+        JOIN tree t ON d."mixVariantId" = t.vid
+        WHERE d.active = true
+      )
+      SELECT EXISTS(SELECT 1 FROM tree WHERE vid = ${Number(mixVariantId)}) AS exists`;
+    return !!rows?.[0]?.exists;
   }
 
   async updateComponentQuantity(

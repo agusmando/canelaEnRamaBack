@@ -7,6 +7,7 @@ import { ProductVariantRepository } from "../repository/product-variant.reposito
 import { StockMovementRepository } from "../repository/stockMovement.repository.js";
 import { NotFoundError } from "../errors/application/NotFoundError.js";
 import { ValidationError } from "../errors/application/ValidationError.js";
+import { ConflictError } from "../errors/application/ConflictError.js";
 import { ImageService } from "./image.service.js";
 
 type ComponentInput = { productVariantId: number; quantity: number };
@@ -137,6 +138,14 @@ export class ProductVariantService extends GenericServiceImpl<
       if (data.active === false) {
         await this.productVariantRepository.assertNotUsedInMixRecipe([id]);
       }
+      // Cambiar KG↔unidad altera el significado de las cantidades de la receta:
+      // si es componente de un mix, hay que actualizar la receta primero.
+      if (data.contentMeasure !== undefined) {
+        const current: any = await this.productVariantRepository.getById(id);
+        if (current && current.contentMeasure !== data.contentMeasure) {
+          await this.productVariantRepository.assertNotUsedInMixRecipe([id], undefined, "measure");
+        }
+      }
 
       // multipart/form-data: los campos de receta e imágenes pueden venir como JSON string.
       data.removeImages = parseArrayField(data.removeImages, "removeImages");
@@ -240,7 +249,7 @@ export class ProductVariantService extends GenericServiceImpl<
     if (!remove.length && !edit.length && !add.length) return false;
 
     for (const c of remove) {
-      await this.productVariantRepository.removeComponent(mixVariantId, c.productVariantId, tx);
+      await this.productVariantRepository.deactivateComponent(mixVariantId, c.productVariantId, tx);
     }
     for (const c of edit) {
       if (!(Number(c.quantity) > 0)) {
@@ -254,6 +263,9 @@ export class ProductVariantService extends GenericServiceImpl<
       );
     }
     for (const c of add) {
+      if (await this.productVariantRepository.wouldCreateMixCycle(c.productVariantId, mixVariantId, tx)) {
+        throw await this.mixCycleError(c.productVariantId, mixVariantId, tx);
+      }
       await this.stockRepository.addComponentToVariant(
         c.productVariantId,
         mixVariantId,
@@ -263,6 +275,23 @@ export class ProductVariantService extends GenericServiceImpl<
     }
     await this.stockRepository.recalculateMixPrice(mixVariantId, tx);
     return true;
+  }
+
+  /** Error legible para un ciclo de mixes (componente que ya contiene al mix). */
+  private async mixCycleError(componentVariantId: number, mixVariantId: number, tx: any) {
+    const rows: any[] = await tx.productVariant.findMany({
+      where: { id: { in: [componentVariantId, mixVariantId] } },
+      select: { id: true, name: true, product: { select: { name: true } } },
+    });
+    const label = (id: number) => {
+      const v = rows.find((r) => r.id === id);
+      if (!v) return `Variante #${id}`;
+      return v.product?.name && v.product.name !== v.name ? `${v.product.name} · ${v.name}` : v.name;
+    };
+    return new ConflictError(
+      `No se puede agregar «${label(componentVariantId)}» a la receta de «${label(mixVariantId)}»: ` +
+        `crearía una dependencia circular entre mixes.`,
+    );
   }
 
   /** Variante lista para vender (con producto, ofertas e imágenes). */

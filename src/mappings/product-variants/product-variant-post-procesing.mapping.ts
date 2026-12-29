@@ -17,11 +17,20 @@ export const productVariantPostProcessingMapping = (
 ): ProductVariantDto => {
   if (!variant) return variant;
   const v: any = variant;
-  const finalPrice = computeFinalPrice(variant);
+  // Las dependencias inactivas (componentes dados de baja de la receta) no se
+  // exponen: hasComponents/isComponentOf reflejan solo la receta vigente.
+  const activeDeps = (list: any) =>
+    Array.isArray(list) ? list.filter((d: any) => d?.active !== false) : list;
+  const src: any = {
+    ...v,
+    hasComponents: activeDeps(v.hasComponents),
+    isComponentOf: activeDeps(v.isComponentOf),
+  };
+  const finalPrice = computeFinalPrice(src);
   // Productor local: la variante manda; si no lo define, el producto (si vino incluido)
-  const local = v.isLocal ?? (v.product ? !!v.product.isLocal : undefined);
+  const local = src.isLocal ?? (src.product ? !!src.product.isLocal : undefined);
   const extra = local === undefined ? {} : { local };
-  const offersLoaded = Array.isArray(v.offers) || Array.isArray(productOffers) || Array.isArray(v.product?.offers);
-  if (!offersLoaded) return { ...variant, finalPrice, ...extra } as any;
-  return { ...variant, finalPrice, ...extra, ...pricing.variantOffer(v, productOffers) } as any;
+  const offersLoaded = Array.isArray(src.offers) || Array.isArray(productOffers) || Array.isArray(src.product?.offers);
+  if (!offersLoaded) return { ...src, finalPrice, ...extra } as any;
+  return { ...src, finalPrice, ...extra, ...pricing.variantOffer(src, productOffers) } as any;
 };
